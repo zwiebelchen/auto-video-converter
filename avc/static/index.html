@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>auto-video-converter</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="brand">auto-video-converter <span id="version" class="muted"></span></div>
+  <nav id="nav">
+    <a data-view="overview" class="active">Übersicht</a>
+    <a data-view="files">Dateien</a>
+    <a data-view="jobs">Jobs</a>
+    <a data-view="profiles">Profile</a>
+    <a data-view="history">Verlauf</a>
+    <a data-view="system">System</a>
+  </nav>
+</header>
+
+<main>
+  <!-- Übersicht -->
+  <section id="view-overview" class="view">
+    <div class="cards" id="cards"></div>
+    <div class="panel">
+      <div class="row">
+        <h2>Worker</h2>
+        <label>Parallel: <input type="number" id="workers" min="0" max="8" style="width:4em"></label>
+        <button id="btn-pause"></button>
+        <span class="spacer"></span>
+        <button class="danger" id="btn-cancel-queued">Alle wartenden abbrechen</button>
+      </div>
+      <div id="running"></div>
+    </div>
+    <div class="panel">
+      <h2>Scan-Läufe</h2>
+      <div id="activities" class="muted">–</div>
+    </div>
+    <div class="panel">
+      <h2>Warteschlange</h2>
+      <div id="queue"></div>
+    </div>
+  </section>
+
+  <!-- Dateien -->
+  <section id="view-files" class="view hidden">
+    <div class="panel">
+      <div class="row">
+        <div id="crumbs" class="crumbs"></div>
+        <span class="spacer"></span>
+        <input id="file-filter" placeholder="Filter …" style="width:12em">
+      </div>
+      <table class="list" id="file-table">
+        <thead><tr><th style="width:2em"><input type="checkbox" id="sel-all"></th><th>Name</th><th>Codec</th><th>Auflösung</th><th>Dauer</th><th class="num">Größe</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="panel sticky">
+      <div class="row">
+        <strong id="sel-count">0 ausgewählt</strong>
+        <select id="enq-profile"></select>
+        <label title="Überspring-Regeln und Erledigt-Markierungen ignorieren"><input type="checkbox" id="enq-force"> erzwingen</label>
+        <button id="btn-preview">Vorschau</button>
+        <button class="primary" id="btn-enqueue">In Warteschlange</button>
+        <button id="btn-to-job">Als Job speichern …</button>
+      </div>
+      <div class="muted small">Ordner werden rekursiv durchsucht. Ohne Auswahl wird der aktuelle Ordner genommen.</div>
+      <div id="preview"></div>
+    </div>
+  </section>
+
+  <!-- Jobs -->
+  <section id="view-jobs" class="view hidden">
+    <div class="panel">
+      <div class="row"><h2>Jobs</h2><span class="spacer"></span><button class="primary" id="btn-new-job">Neuer Job</button></div>
+      <p class="muted small">Ein Job durchsucht seine Ordner und reiht alles ein, was laut Profil noch umzuwandeln ist.
+        Mit Cron-Ausdruck läuft er automatisch (z. B. <code>0 3 * * *</code> = täglich 03:00), sonst nur per Knopf.</p>
+      <table class="list" id="job-table">
+        <thead><tr><th>Name</th><th>Profil</th><th>Ordner</th><th>Zeitplan</th><th>Nächster Lauf</th><th>Letzter Lauf</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Profile -->
+  <section id="view-profiles" class="view hidden">
+    <div class="panel">
+      <div class="row"><h2>Profile</h2><span class="spacer"></span><button class="primary" id="btn-new-profile">Neues Profil</button></div>
+      <table class="list" id="profile-table">
+        <thead><tr><th>Name</th><th>Video</th><th>Container</th><th>Audio</th><th>Ziel</th><th>Quelle</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Verlauf -->
+  <section id="view-history" class="view hidden">
+    <div class="panel">
+      <div class="row">
+        <h2>Verlauf</h2>
+        <select id="hist-status">
+          <option value="done,failed,skipped,cancelled">alle</option>
+          <option value="done">fertig</option>
+          <option value="failed">fehlgeschlagen</option>
+          <option value="skipped">übersprungen</option>
+          <option value="cancelled">abgebrochen</option>
+        </select>
+        <span class="spacer"></span>
+        <button id="btn-clear-hist">Verlauf leeren</button>
+      </div>
+      <table class="list" id="hist-table">
+        <thead><tr><th>Datei</th><th>Profil</th><th>Status</th><th>Ergebnis</th><th class="num">vorher</th><th class="num">nachher</th><th>Dauer</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- System -->
+  <section id="view-system" class="view hidden">
+    <div class="panel"><h2>System</h2><div id="sysinfo">…</div></div>
+  </section>
+</main>
+
+<!-- Dialoge -->
+<dialog id="dlg-profile">
+  <form id="form-profile" method="dialog">
+    <h2 id="dlg-profile-title">Profil</h2>
+    <div class="grid">
+      <label class="wide">Name <input name="name" required></label>
+
+      <h3 class="wide">Zielformat</h3>
+      <label>Video-Codec
+        <select name="video_codec"><option value="hevc">HEVC / H.265</option><option value="h264">H.264</option><option value="av1">AV1</option><option value="copy">kopieren (nur remuxen)</option></select></label>
+      <label>Encoder
+        <select name="hw"><option value="cpu">CPU (Software)</option><option value="vaapi">GPU: VAAPI (Intel/AMD)</option><option value="qsv">GPU: Intel QuickSync</option><option value="nvenc">GPU: NVIDIA NVENC</option></select></label>
+      <label>Qualität <span class="hint">CRF/QP – kleiner = besser</span><input name="quality" type="number" min="0" max="63"></label>
+      <label>Preset
+        <select name="preset"><option>ultrafast</option><option>superfast</option><option>veryfast</option><option>faster</option><option>fast</option><option>medium</option><option>slow</option><option>slower</option><option>veryslow</option></select></label>
+      <label>Max. Höhe <span class="hint">leer = nicht skalieren</span><input name="max_height" type="number" min="144" placeholder="z. B. 1080"></label>
+      <label>Container
+        <select name="container"><option value="mkv">MKV</option><option value="mp4">MP4</option><option value="keep">wie Quelle</option></select></label>
+      <label>Audio
+        <select name="audio"><option value="copy">kopieren</option><option value="aac">AAC</option><option value="opus">Opus</option><option value="ac3">AC3</option></select></label>
+      <label>Audio-Bitrate <input name="audio_bitrate"></label>
+      <label>Untertitel <span class="hint">nur MKV</span>
+        <select name="subtitles"><option value="copy">übernehmen</option><option value="drop">verwerfen</option></select></label>
+      <label>VAAPI/QSV-Gerät <input name="vaapi_device"></label>
+      <label class="wide">Zusätzliche ffmpeg-Argumente <input name="extra_args" placeholder="z. B. -pix_fmt yuv420p10le"></label>
+
+      <h3 class="wide">Welche Dateien?</h3>
+      <label>Überspringen, wenn Codec <span class="hint">kommagetrennt</span><input name="skip_codecs" placeholder="hevc,av1"></label>
+      <label>Nur diese Codecs <span class="hint">leer = alle</span><input name="only_codecs" placeholder="h264,mpeg4"></label>
+      <label>Mindestgröße (MB) <input name="min_size_mb" type="number" min="0"></label>
+
+      <h3 class="wide">Ergebnis und Quelle</h3>
+      <label>Neue Datei
+        <select name="target_mode"><option value="in_place">neben die Quelle</option><option value="output_dir">in anderen Ordner</option></select></label>
+      <label>Zielordner <span class="hint">Unterordner bleiben erhalten</span><input name="output_dir" placeholder="/output"></label>
+      <label>Suffix im Dateinamen <input name="suffix" placeholder=".hevc"></label>
+      <label>Quelldatei danach
+        <select name="source_action"><option value="keep">behalten</option><option value="move">in Archiv verschieben</option><option value="delete">löschen</option></select></label>
+      <label>Archivordner <input name="archive_dir" placeholder="/archive"></label>
+      <label>Mindest-Ersparnis (%) <span class="hint">sonst Ergebnis verwerfen</span><input name="min_savings_percent" type="number" min="0" max="95"></label>
+      <label class="check"><input type="checkbox" name="keep_mtime"> Zeitstempel der Quelle übernehmen</label>
+    </div>
+    <p id="profile-error" class="error"></p>
+    <div class="row"><span class="spacer"></span><button value="cancel" formnovalidate>Abbrechen</button><button class="primary" id="btn-save-profile" value="save">Speichern</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-job">
+  <form id="form-job" method="dialog">
+    <h2>Job</h2>
+    <div class="grid">
+      <label class="wide">Name <input name="name" required></label>
+      <label>Profil <select name="profile_id"></select></label>
+      <label>Zeitplan (Cron) <span class="hint">leer = nur manuell</span><input name="cron" placeholder="0 3 * * *"></label>
+      <label class="wide">Ordner/Dateien <span class="hint">einer pro Zeile, innerhalb der Library</span><textarea name="paths" rows="4"></textarea></label>
+      <label class="check"><input type="checkbox" name="enabled"> aktiv</label>
+    </div>
+    <p id="job-error" class="error"></p>
+    <div class="row"><span class="spacer"></span><button value="cancel" formnovalidate>Abbrechen</button><button class="primary" id="btn-save-job" value="save">Speichern</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-log">
+  <h2 id="log-title">Log</h2>
+  <pre id="log-body"></pre>
+  <div class="row"><span class="spacer"></span><button onclick="this.closest('dialog').close()">Schließen</button></div>
+</dialog>
+
+<div id="toast"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

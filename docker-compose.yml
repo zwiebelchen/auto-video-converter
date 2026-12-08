@@ -1,0 +1,32 @@
+services:
+  auto-video-converter:
+    image: ghcr.io/zwiebelchen/auto-video-converter:latest
+    # oder lokal bauen:
+    # build: .
+    container_name: auto-video-converter
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      - PUID=1000          # Besitzer der neuen Dateien
+      - PGID=1000
+      - TZ=Europe/Berlin   # Zeitzone für die Cron-Jobs
+      - AVC_WORKERS=1      # Startwert, später in der UI änderbar
+      # mehrere Libraries:  AVC_LIBRARY_PATHS=/library:/library2
+    volumes:
+      - ./config:/config          # Datenbank, Einstellungen
+      - /pfad/zu/videos:/library  # zu überwachende Library
+      - /pfad/zu/ausgabe:/output  # nur für Profile mit "anderer Ordner"
+      - /pfad/zu/archiv:/archive  # nur für Profile mit "Original ins Archiv"
+    # --- optional: GPU ---
+    # Intel/AMD (VAAPI, QuickSync):
+    # devices:
+    #   - /dev/dri:/dev/dri
+    # NVIDIA (nvidia-container-toolkit nötig):
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu, video, compute, utility]
