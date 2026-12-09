@@ -114,6 +114,10 @@ $("#btn-cancel-queued").addEventListener("click", guard(async () => {
 document.addEventListener("click", guard(async (e) => {
   const t = e.target;
   if (t.dataset.cancel) {
+    const row = t.closest(".task, tr");
+    const name = row?.querySelector(".path")?.textContent || `Task ${t.dataset.cancel}`;
+    const running = t.textContent.includes("Abbrechen");
+    if (!confirm(`${running ? "Laufende Kodierung abbrechen" : "Aus der Warteschlange entfernen"}?\n\n${name}`)) return;
     await api(`/api/tasks/${t.dataset.cancel}/cancel`, { method: "POST" });
     loaders[current]?.();
   } else if (t.dataset.log) {
@@ -386,4 +390,9 @@ loaders.system = guard(async () => {
 // ---------------------------------------------------------------- Start
 const initial = location.hash.slice(1);
 show(loaders[initial] ? initial : "overview");
-setInterval(() => { if (current === "overview" && !document.querySelector("dialog[open]")) loaders.overview(); }, 2000);
+// Nicht neu zeichnen, solange die Maus über den Listen steht: sonst verrutschen
+// die Zeilen unter dem Mauszeiger und ein Klick trifft die falsche Aufgabe.
+const hovering = () => ["#running", "#queue"].some((s) => $(s).matches(":hover"));
+setInterval(() => {
+  if (current === "overview" && !document.querySelector("dialog[open]") && !hovering()) loaders.overview();
+}, 2000);

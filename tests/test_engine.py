@@ -147,3 +147,36 @@ def test_small_preset_matches_user_command():
         assert part in s, part
     from avc.profiles import target_path
     assert target_path(Path("/l/Film.mkv"), p).name == "Film_small.mkv"
+
+
+def test_shutdown_requeues_running_task(lib, tmp_path):
+    db = DB(tmp_path / "s.sqlite3")
+    e = Engine(db)
+    e.start()
+    make_video(lib / "lang.mkv", seconds=30, size="1280x720")
+    pid = add_profile(db, name="s", suffix=".s", preset="veryslow")
+    e.scan_and_enqueue([lib], pid)
+    for _ in range(100):
+        if db.one("SELECT status FROM tasks")["status"] == "running":
+            break
+        time.sleep(0.1)
+    time.sleep(1)
+    e.stop()
+    for _ in range(50):
+        t = db.one("SELECT * FROM tasks")
+        if t["status"] != "running":
+            break
+        time.sleep(0.1)
+    assert t["status"] == "queued" and t["started_at"] is None
+    assert not list(lib.glob(".*avc-tmp*"))
+
+
+def test_cancel_queued_has_message(engine, lib):
+    engine.set_paused(True)
+    make_video(lib / "q.mkv")
+    pid = add_profile(engine.db, name="q", suffix=".q")
+    engine.scan_and_enqueue([lib], pid)
+    tid = engine.db.one("SELECT id FROM tasks")["id"]
+    assert engine.cancel_task(tid)
+    t = engine.db.one("SELECT * FROM tasks")
+    assert t["status"] == "cancelled" and "Warteschlange" in t["message"]

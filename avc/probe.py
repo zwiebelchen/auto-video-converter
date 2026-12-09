@@ -15,7 +15,7 @@ from .db import DB
 TMP_MARKER = ".avc-tmp."
 
 
-def ffprobe(path: Path | str, timeout: int = 120) -> dict[str, Any]:
+def ffprobe(path: Path | str, timeout: int = 600) -> dict[str, Any]:
     """Liefert die wichtigsten Eckdaten einer Mediendatei."""
     proc = subprocess.run(
         [config.ffprobe, "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)],

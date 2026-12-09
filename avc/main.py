@@ -7,6 +7,7 @@ import logging
 import os
 import shutil
 import subprocess
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Optional
@@ -317,7 +318,8 @@ def create_app(db_path: Optional[str] = None, start_engine: bool = True) -> Fast
 
     @app.post("/api/tasks/cancel-queued")
     def cancel_queued() -> dict[str, Any]:
-        n = db.x("UPDATE tasks SET status='cancelled', finished_at=strftime('%s','now') WHERE status='queued'")
+        n = db.x("UPDATE tasks SET status='cancelled', finished_at=?, message=? WHERE status='queued'",
+                 (time.time(), "über „Alle wartenden abbrechen“ entfernt"))
         return {"cancelled": n}
 
     @app.delete("/api/tasks")

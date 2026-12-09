@@ -82,9 +82,11 @@ class Engine:
         self.sync_schedule()
 
     def stop(self) -> None:
+        # Laufende ffmpeg-Prozesse beenden; die Tasks werden NICHT als abgebrochen
+        # markiert, sondern wieder eingereiht und nach dem Neustart neu begonnen.
         self._stop.set()
-        for tid in list(self._procs):
-            self.cancel_task(tid)
+        for proc in list(self._procs.values()):
+            proc.kill()  # Ergebnis wird ohnehin verworfen, kein Flush nötig
         if self.scheduler.running:
             self.scheduler.shutdown(wait=False)
 
@@ -267,13 +269,13 @@ class Engine:
 
     # ---------------------------------------------------------------- tasks
     def cancel_task(self, task_id: int) -> bool:
-        if self.db.x("UPDATE tasks SET status='cancelled', finished_at=? WHERE id=? AND status='queued'",
-                     (time.time(), task_id)):
+        if self.db.x("UPDATE tasks SET status='cancelled', finished_at=?, message=? WHERE id=? AND status='queued'",
+                     (time.time(), "aus der Warteschlange entfernt", task_id)):
             return True
         proc = self._procs.get(task_id)
         if proc:
             self._cancel.add(task_id)
-            proc.terminate()
+            proc.kill()  # Ergebnis wird ohnehin verworfen, kein Flush nötig
             return True
         return False
 
@@ -340,10 +342,15 @@ class Engine:
 
         rc, stderr_tail = self._run_ffmpeg(tid, cmd, info.get("duration"))
         cmdline = "$ " + " ".join(_q(c) for c in cmd)
+        if self._stop.is_set() and tid not in self._cancel:
+            # Container/Dienst wird beendet: Task beim nächsten Start neu beginnen
+            tmp.unlink(missing_ok=True)
+            self.db.x("UPDATE tasks SET status='queued', progress=0, started_at=NULL WHERE id=?", (tid,))
+            return None
         if tid in self._cancel:
             self._cancel.discard(tid)
             tmp.unlink(missing_ok=True)
-            return self._finish(tid, "cancelled", message="abgebrochen", log=cmdline + "\n" + stderr_tail)
+            return self._finish(tid, "cancelled", message="während der Kodierung abgebrochen", log=cmdline + "\n" + stderr_tail)
         if rc != 0:
             tmp.unlink(missing_ok=True)
             last = stderr_tail.strip().splitlines()[-1:] or [f"ffmpeg Exit-Code {rc}"]
