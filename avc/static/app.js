@@ -295,12 +295,15 @@ $("#btn-save-job").addEventListener("click", guard(async (e) => {
 
 // ---------------------------------------------------------------- Profile
 let editingProfile = null;
+// gleiche Regel wie needs_tonemap() im Backend
+const tonemaps = (p) => p.video_codec !== "copy" && (p.hdr_to_sdr === "always" ||
+  (p.hdr_to_sdr === "auto" && (p.video_codec === "h264" || ["vaapi", "qsv"].includes(p.hw))));
 const SRC = { keep: "behalten", move: "→ Archiv", delete: "löschen" };
 loaders.profiles = guard(async () => {
   await loadProfiles();
   $("#profile-table tbody").innerHTML = profiles.map((p) => `<tr>
     <td>${esc(p.name)}</td>
-    <td>${esc(p.video_codec)} · ${esc(p.hw)} · q${p.quality}${p.max_height ? ` · ≤${p.max_height}p` : ""}</td>
+    <td>${esc(p.video_codec)} · ${esc(p.hw)} · q${p.quality}${p.max_height ? ` · ≤${p.max_height}p` : ""}${tonemaps(p) ? " · HDR→SDR" : ""}</td>
     <td>${esc(p.container)}</td><td>${esc(p.audio)}</td>
     <td class="small">${p.target_mode === "in_place" ? "neben Quelle" : esc(p.output_dir)}${p.suffix ? ` (${esc(p.suffix)})` : ""}</td>
     <td class="small">${SRC[p.source_action]}${p.source_action === "move" ? ` ${esc(p.archive_dir)}` : ""}</td>
@@ -335,6 +338,7 @@ function syncProfileForm() {
   f.output_dir.disabled = f.target_mode.value !== "output_dir";
   f.archive_dir.disabled = f.source_action.value !== "move";
   f.vaapi_device.disabled = !["vaapi", "qsv"].includes(f.hw.value);
+  f.hdr_to_sdr.disabled = f.tonemap.disabled = f.video_codec.value === "copy";
 }
 $("#form-profile").addEventListener("change", syncProfileForm);
 $("#btn-new-profile").addEventListener("click", guard(async () => openProfile(await api("/api/profiles/defaults"))));

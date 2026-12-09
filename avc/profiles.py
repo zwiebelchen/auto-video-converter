@@ -46,6 +46,9 @@ class Profile(BaseModel):
     audio: Literal["copy", "aac", "opus", "ac3"] = "copy"
     audio_bitrate: str = "192k"
     subtitles: Literal["copy", "drop"] = "copy"
+    # HDR -> SDR: auto = nur wenn das Ziel kein HDR halten kann (H.264, VAAPI/QSV in 8 Bit)
+    hdr_to_sdr: Literal["auto", "always", "off"] = "auto"
+    tonemap: Literal["hable", "mobius", "reinhard"] = "hable"
     extra_args: str = ""
     vaapi_device: str = "/dev/dri/renderD128"
 
@@ -124,6 +127,34 @@ DEFAULT_PROFILES = [
         output_dir="/output",
     ),
 ]
+
+
+HDR_TRANSFERS = {"smpte2084", "arib-std-b67"}  # PQ (HDR10, DV-Basis) und HLG
+
+
+def is_hdr(info: dict[str, Any]) -> bool:
+    return (info.get("color_transfer") or "").lower() in HDR_TRANSFERS
+
+
+def needs_tonemap(info: dict[str, Any], p: Profile) -> bool:
+    if p.video_codec == "copy" or p.hdr_to_sdr == "off" or not is_hdr(info):
+        return False
+    if p.hdr_to_sdr == "always":
+        return True
+    # auto: H.264 ist praktisch immer 8-Bit-SDR; VAAPI/QSV laden hier in nv12 (8 Bit) hoch
+    return p.video_codec == "h264" or p.hw in ("vaapi", "qsv")
+
+
+def tonemap_filters(p: Profile) -> list[str]:
+    """HDR (PQ/HLG, BT.2020) nach SDR (BT.709, 8 Bit) – in Software per zscale + tonemap."""
+    return [
+        "zscale=t=linear:npl=100",
+        "format=gbrpf32le",
+        "zscale=p=bt709",
+        f"tonemap=tonemap={p.tonemap}:desat=0",
+        "zscale=t=bt709:m=bt709:r=tv",
+        "format=yuv420p",
+    ]
 
 
 # --- Entscheidung: verarbeiten oder nicht? ----------------------------------
@@ -217,7 +248,10 @@ def build_command(src: Path, dst: Path, p: Profile, info: dict[str, Any]) -> lis
     else:
         filters: list[str] = []
         if p.max_height and (info.get("height") or 0) > p.max_height:
-            filters.append(f"scale=-2:{p.max_height}")
+            filters.append(f"scale=-2:{p.max_height}")  # zuerst verkleinern, spart Rechenzeit
+        tonemapped = needs_tonemap(info, p)
+        if tonemapped:
+            filters += tonemap_filters(p)
         enc = ENCODERS[p.hw][p.video_codec]
         if p.hw == "vaapi":
             filters += ["format=nv12", "hwupload"]
@@ -240,6 +274,9 @@ def build_command(src: Path, dst: Path, p: Profile, info: dict[str, Any]) -> lis
             cmd += ["-global_quality", str(p.quality), "-preset", p.preset]
         elif p.hw == "nvenc":
             cmd += ["-preset", NVENC_PRESETS.get(p.preset, p.preset), "-rc", "vbr", "-cq", str(p.quality), "-b:v", "0"]
+        if tonemapped:
+            cmd += ["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
+                    "-color_range", "tv"]
         if p.video_codec == "hevc" and is_mp4:
             cmd += ["-tag:v", "hvc1"]  # damit Apple-Geräte HEVC in MP4 abspielen
 

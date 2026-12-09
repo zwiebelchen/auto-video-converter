@@ -44,6 +44,8 @@ def ffprobe(path: Path | str, timeout: int = 600) -> dict[str, Any]:
         "width": (video or {}).get("width"),
         "height": (video or {}).get("height"),
         "pix_fmt": (video or {}).get("pix_fmt"),
+        "color_transfer": (video or {}).get("color_transfer"),
+        "color_primaries": (video or {}).get("color_primaries"),
         "acodecs": audio,
         "scodecs": subs,
         "duration": float(duration) if duration else None,

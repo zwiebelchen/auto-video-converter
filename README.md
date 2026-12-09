@@ -16,6 +16,8 @@ und Ordner. Komplett frei (GPL-3.0), ohne Limits, ohne Konto.
 - **Profile** (Zielformat):
   - Video: HEVC, H.264, AV1 oder nur remuxen; Qualität (CRF/QP), Preset, optional herunterskalieren
   - Encoder: **CPU (Standard)**, optional VAAPI (Intel/AMD), Intel QuickSync, NVIDIA NVENC
+  - **HDR → SDR** (Tonemapping per zscale/tonemap, Hable/Mobius/Reinhard) für HDR10/HLG-Quellen:
+    automatisch, wenn das Ziel kein HDR halten kann (H.264, VAAPI/QSV), wahlweise immer oder nie
   - Container MKV/MP4/wie Quelle, Audio kopieren oder AAC/Opus/AC3, Untertitel übernehmen
   - Filter: Codecs überspringen (Standard: `hevc,av1`), nur bestimmte Codecs, Mindestgröße
   - eigene zusätzliche ffmpeg-Argumente

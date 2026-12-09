@@ -145,6 +145,10 @@
       <label>Audio-Bitrate <input name="audio_bitrate"></label>
       <label>Untertitel <span class="hint">nur MKV</span>
         <select name="subtitles"><option value="copy">übernehmen</option><option value="drop">verwerfen</option></select></label>
+      <label>HDR → SDR <span class="hint">Tonemapping bei HDR10/HLG-Quellen</span>
+        <select name="hdr_to_sdr"><option value="auto">automatisch (bei H.264 bzw. VAAPI/QSV)</option><option value="always">immer bei HDR-Quellen</option><option value="off">nie (HDR-Metadaten bleiben)</option></select></label>
+      <label>Tonemapping-Verfahren
+        <select name="tonemap"><option value="hable">Hable (filmisch, Standard)</option><option value="mobius">Mobius (nah am Original)</option><option value="reinhard">Reinhard (weich)</option></select></label>
       <label>VAAPI/QSV-Gerät <input name="vaapi_device"></label>
       <label class="wide">Zusätzliche ffmpeg-Argumente <input name="extra_args" placeholder="z. B. -pix_fmt yuv420p10le"></label>
 

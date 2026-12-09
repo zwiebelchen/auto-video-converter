@@ -180,3 +180,45 @@ def test_cancel_queued_has_message(engine, lib):
     assert engine.cancel_task(tid)
     t = engine.db.one("SELECT * FROM tasks")
     assert t["status"] == "cancelled" and "Warteschlange" in t["message"]
+
+
+def make_hdr_video(path: Path) -> Path:
+    import subprocess
+    path.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=duration=2:size=640x360:rate=25",
+         "-vf", "format=yuv420p10le", "-c:v", "libx265", "-preset", "ultrafast",
+         "-x265-params", "log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc",
+         "-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc", str(path)],
+        check=True,
+    )
+    return path
+
+
+def test_hdr_tonemapped_to_sdr_h264(engine, lib):
+    src = make_hdr_video(lib / "hdr.mkv")
+    info = ffprobe(src)
+    assert info["color_transfer"] == "smpte2084"
+    pid = add_profile(engine.db, name="h", video_codec="h264", skip_codecs=[], suffix="_sdr",
+                      preset="ultrafast", max_height=240)
+    engine.scan_and_enqueue([lib], pid)
+    wait_idle(engine.db)
+    t = engine.db.one("SELECT * FROM tasks")
+    assert t["status"] == "done", t["log"]
+    out = ffprobe(t["output_path"])
+    assert out["vcodec"] == "h264" and out["pix_fmt"] == "yuv420p"
+    assert out["color_transfer"] == "bt709" and out["height"] == 240
+    assert "tonemap=tonemap=hable" in t["log"]
+
+
+def test_tonemap_decision():
+    from avc.profiles import needs_tonemap
+    hdr = {"color_transfer": "smpte2084"}
+    sdr = {"color_transfer": "bt709"}
+    assert needs_tonemap(hdr, Profile(name="a", video_codec="h264", suffix=".x"))
+    assert not needs_tonemap(sdr, Profile(name="a", video_codec="h264", suffix=".x"))
+    assert not needs_tonemap(hdr, Profile(name="a", video_codec="hevc", suffix=".x"))  # x265 hält HDR
+    assert needs_tonemap(hdr, Profile(name="a", video_codec="hevc", hw="vaapi", suffix=".x"))
+    assert needs_tonemap(hdr, Profile(name="a", video_codec="hevc", hdr_to_sdr="always", suffix=".x"))
+    assert not needs_tonemap(hdr, Profile(name="a", video_codec="h264", hdr_to_sdr="off", suffix=".x"))
+    assert not needs_tonemap(hdr, Profile(name="a", video_codec="copy", suffix=".x"))
